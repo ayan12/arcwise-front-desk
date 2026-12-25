@@ -51,7 +51,7 @@ var T=window.THREE,renderer=null;
 if(T){try{renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'})}catch(e){renderer=null}}
 if(!renderer){film.classList.add('nogl');p=ps=target();text(ps);addEventListener('scroll',function(){text(target())},{passive:true});return}
 
-renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+var phone=innerWidth<820,PR=Math.min(devicePixelRatio||1,phone?1.5:2);renderer.setPixelRatio(PR);
 renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.82;
 renderer.localClippingEnabled=true;stage.appendChild(renderer.domElement);
 var scene=new T.Scene(),cam=new T.PerspectiveCamera(30,1,.1,50);cam.position.set(0,.15,4.9);cam.lookAt(0,0,0);
@@ -159,10 +159,12 @@ function size(){
 size();addEventListener('resize',size);
 
 /* ---------- frame loop ---------- */
-var born=performance.now(),last=born,vis=true,hFilm=1.6,driftAcc=0;
+var slowT=0,slowN=0,born=performance.now(),last=born,vis=true,hFilm=1.6,driftAcc=0;
 if('IntersectionObserver' in window)new IntersectionObserver(function(en){vis=en[0].isIntersecting;if(vis){last=performance.now();requestAnimationFrame(loop)}}).observe(film);
 function loop(now){
-  if(!vis)return;var dt=Math.min(.05,(now-last)/1000);last=now;
+  if(!vis)return;var gap=now-last,dt=Math.min(.05,gap/1000);last=now;
+  /* slower phones: if a second of frames averages under 45fps, draw fewer pixels */
+  if(now-born>2500&&gap<400&&PR>.8){slowT+=gap;if(++slowN>=40){if(slowT/slowN>22){PR=Math.max(.8,PR*.75);renderer.setPixelRatio(PR);size()}slowT=slowN=0}}
   p=target();ps=reduce?p:ps+(p-ps)*Math.min(1,dt*7);text(ps);
   var on=reduce?1:sm(0,2.4,(now-born)/1000);
   lamp.intensity=1.15*on;hemi.intensity=.22*on;kick.intensity=.9*on;film.style.setProperty('--lamp',on.toFixed(3));
