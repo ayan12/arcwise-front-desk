@@ -1,0 +1,41 @@
+import { html, useState, useEffect, useRef, KEY, mem, setL, t, get, post, say, dress, day, low, spaced, QR, Grid, Lang, Demo, Err, Wait, go } from './common.js';
+const Star = () => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l3 6.600 7.200.800-5.300 4.900 1.500 7.100L12 17.800l-6.400 3.600 1.500-7.100L1.800 9.400 9 8.600z"/></svg>`;
+function Ask({ shop, visit, onDone }) {
+  const [stars, setStars] = useState(0), [note, setNote] = useState(''), [sent, setSent] = useState(false), [err, setErr] = useState('');
+  const rate = async (n, text) => { setErr(''); try { await post({ do: 'rate', visit, stars: n, note: text }); if (text) setSent(true); } catch (e) { setErr(say(e)); } };
+  return html`<section class="paper"><h2>${t('How was your visit?', 'Gimana kunjungannya?')}</h2><div class="stars" role="group" aria-label=${t('Stars', 'Bintang')}>${[1, 2, 3, 4, 5].map(n => html`<button type="button" class=${n <= stars ? 'on' : ''} aria-label=${`${n}/5`} aria-pressed=${String(n === stars)} onClick=${() => { setStars(n); rate(n); }}><${Star}/></button>`)}</div>
+    ${stars > 0 && html`<div class="stack" style="margin-top:12px"><a class="btn" href=${shop.google} target="_blank" rel="noopener">${t('Post a review on Google', 'Tulis ulasan di Google')}</a>
+      ${sent ? html`<p role="status">${t('Sent to the owner. Thank you.', 'Terkirim ke pemilik. Terima kasih.')}</p>` : html`<label class="f">${t('Or tell the owner privately', 'Atau kasih tahu pemilik langsung')}<textarea class="in" maxlength="500" value=${note} onInput=${e => setNote(e.target.value)}></textarea></label><div class="row"><button class="btn line sm" type="button" disabled=${!note.trim()} onClick=${() => rate(stars, note)}>${t('Send to the owner', 'Kirim ke pemilik')}</button><button class="text-btn" type="button" onClick=${onDone}>${t('Close', 'Tutup')}</button></div>`}</div>`}<${Err} e=${err}/></section>`;
+}
+function Keep({ shop, onDone }) {
+  const [help, setHelp] = useState(false), text = t(`My card at ${shop.name}: ${location.href}`, `Kartu saya di ${shop.name}: ${location.href}`), ios = /iPhone|iPad/.test(navigator.userAgent);
+  const add = async () => { const p = window.kPrompt; if (p) { window.kPrompt = null; p.prompt(); if ((await p.userChoice).outcome === 'accepted') onDone(); } else setHelp(true); };
+  return html`<section class="paper"><h2>${t('Keep your card close', 'Simpan kartu kamu')}</h2><div class="stack" style="margin-top:14px;gap:10px"><a class="btn wa" href=${`https://wa.me/${shop.whatsapp || ''}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener">${t('Save it in WhatsApp', 'Simpan di WhatsApp')}</a><button class="btn line" onClick=${add}>${t('Add to home screen', 'Tambah ke layar utama')}</button>
+    ${help && html`<p class="small">${ios ? t('Tap the Share button in Safari, then “Add to Home Screen”.', 'Tekan tombol Bagikan di Safari, lalu “Tambah ke Layar Utama”.') : t('Open the browser menu (three dots), then “Add to Home screen”.', 'Buka menu browser (titik tiga), lalu “Tambahkan ke layar utama”.')}</p>`}<button class="text-btn" onClick=${onDone}>${t('Hide this', 'Sembunyikan')}</button></div></section>`;
+}
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.kPrompt = e; });
+
+function App() {
+  const [d, setD] = useState(null), [err, setErr] = useState(''), [land, setLand] = useState(-1), [used, setUsed] = useState(false), [ask, setAsk] = useState(null), [gone, setGone] = useState(false), [sure, setSure] = useState(false), [keep, setKeep] = useState(!mem.get('kept:' + KEY));
+  const seen = useRef(null), until = useRef(Date.now() + 120000);
+  const take = r => {
+    const c = r.card, p = seen.current; setL(c.lang); dress(r.shop.ink); mem.set('k:' + r.shop.slug, KEY);
+    if (p && p.rev !== c.rev && c.n > p.n) { until.current = Date.now() + 120000; if (c.full && !p.full || c.stamps > p.stamps) setLand(c.stamps - 1); else if (c.stamps && c.stamps <= p.stamps && c.ready.length >= p.ready.length) setLand(c.stamps - 1); setUsed(c.ready.length < p.ready.length); try { navigator.vibrate?.(60); } catch {} }
+    if (!p || p.rev !== c.rev) setAsk(c.ask); seen.current = c; setErr(''); setD(r);
+  };
+  const pull = () => get({ do: 'card' }).then(take).catch(e => { if (!seen.current || e.code !== 'offline') setErr(say(e)); });
+  useEffect(() => { mem.set('new', null); pull(); const wake = () => { if (!document.hidden) { until.current = Date.now() + 120000; pull(); } }; document.addEventListener('visibilitychange', wake); const iv = setInterval(() => { if (!document.hidden && Date.now() < until.current) pull(); }, 4000); return () => { clearInterval(iv); document.removeEventListener('visibilitychange', wake); }; }, []);
+  if (gone) return html`<main class="page"><h1>${t('Card deleted', 'Kartu dihapus')}</h1><p style="margin-top:12px">${t('Your name, number and card are gone.', 'Nama, nomor dan kartu kamu sudah dihapus.')}</p></main>`;
+  if (!d) return html`<${Wait} e=${err}/>`;
+  const { shop, card } = d, left = card.needed - card.stamps, act = b => post(b).then(take).catch(e => setErr(say(e))), r = low(card.reward);
+  return html`<div class="inked"><${Demo} shop=${shop}/><main class="page"><div class="top"><h1>${shop.name}</h1><${Lang} langs=${shop.langs} onPick=${lang => act({ do: 'lang', lang })}/></div>
+    <section class="paper" aria-live="polite"><h2>${used ? t('That one was free. Enjoy!', 'Yang tadi gratis. Selamat menikmati!') : card.ready.length ? t(`${card.name}, you have a free ${low(card.ready[0])}`, `${card.name}, kamu dapat gratis ${low(card.ready[0])}`) : left === 1 ? t(`One more stamp, then a free ${r}`, `Satu cap lagi, lalu gratis ${r}`) : t(`${left} more stamps, then a free ${r}`, `${left} cap lagi, lalu gratis ${r}`)}</h2>
+      <${Grid} needed=${card.needed} stamps=${card.stamps} dates=${card.dates} name=${shop.name} tz=${shop.tz} full=${card.full} land=${land}/>${card.ready.length > 0 && !card.full && html`<p class="small soft">${t('Your free one is saved. This is your next card.', 'Gratisnya tersimpan. Ini kartu berikutnya.')}</p>`}</section>
+    ${ask && html`<${Ask} key=${ask} shop=${shop} visit=${ask} onDone=${() => setAsk(null)}/>`}
+    <section class="paper" style="text-align:center"><p style="font-weight:600">${t('Show this when you pay', 'Tunjukkan ini saat bayar')}</p><${QR} text=${`K:${shop.slug}:${card.code}`} label=${t('Your card code', 'Kode kartu kamu')}/><p class="code">${spaced(card.code)}</p><p class="small soft" style="margin-top:8px">${t('No phone with you? Your name is enough.', 'Tidak bawa HP? Sebut nama saja cukup.')}</p></section>
+    ${keep && html`<${Keep} shop=${shop} onDone=${() => { mem.set('kept:' + KEY, 1); setKeep(false); }}/>`}
+    ${card.visits.length > 0 && html`<section class="paper"><h2>${t('Your visits', 'Kunjungan kamu')}</h2><ul class="hist" style="margin-top:8px">${card.visits.map(v => html`<li><span>${v.what}${v.free ? ` (${t('free', 'gratis')})` : ''}</span><span class="soft">${day(v.t, shop.tz)}</span></li>`)}</ul></section>`}${err && html`<div class="paper"><${Err} e=${err}/></div>`}
+    <div class="foot">${!keep && html`<button class="text-btn" onClick=${() => setKeep(true)}>${t('Save my card', 'Simpan kartu saya')}</button>`}<button class="text-btn" type="button" onClick=${() => act({ do: 'pause', off: !card.noMsg })}>${card.noMsg ? t('Reminders are off. Turn them on', 'Pengingat mati. Nyalakan') : t('Stop WhatsApp reminders', 'Matikan pengingat WhatsApp')}</button>
+      ${sure ? html`<div><p>${t('This deletes your stamps, name and number. It can’t be undone.', 'Cap, nama dan nomor kamu akan dihapus dan tidak bisa kembali.')}</p><div class="row"><button class="text-btn" onClick=${() => post({ do: 'forget' }).then(() => { mem.set('k:' + shop.slug, null); setGone(true); }).catch(e => setErr(say(e)))}>${t('Delete my card', 'Hapus kartu saya')}</button><button class="text-btn" onClick=${() => setSure(false)}>${t('Keep it', 'Jangan hapus')}</button></div></div>` : html`<button class="text-btn" onClick=${() => setSure(true)}>${t('Delete my card', 'Hapus kartu saya')}</button>`}<p class="small" style="margin-top:10px">Kembalo</p></div></main></div>`;
+}
+go(App);

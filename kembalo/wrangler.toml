@@ -1,0 +1,18 @@
+name = "kembalo"
+main = "src/worker.js"
+compatibility_date = "2025-09-01"
+# SECRET (24+ random characters) and ADMIN_PASSWORD (10+) are added as secrets in the Cloudflare dashboard, never here.
+
+[assets]
+directory = "./public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kembalo"
+database_id = "00000000-0000-0000-0000-000000000000" # replaced when the database is created
+
+[triggers]
+crons = ["23 19 * * *"]
+
+[observability]
+enabled = true

@@ -1,0 +1,6 @@
+/a/*
+  X-Content-Type-Options: nosniff
+/a/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+/a/i/*
+  Cache-Control: public, max-age=604800
