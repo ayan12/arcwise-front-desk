@@ -2,6 +2,7 @@
 // so uptime history builds up even when nobody opens the dashboard.
 import { json } from '../lib/engine.js';
 import { checkSite } from '../lib/health.js';
+import { hit } from '../lib/store.js';
 import { rx, loadWorkspace, logActivity } from '../lib/workspace.js';
 
 export const config = { runtime: 'edge' };
@@ -11,6 +12,8 @@ export default async function handler(req) {
   if (env.CRON_SECRET && req.headers.get('authorization') !== `Bearer ${env.CRON_SECRET}`) {
     return json({ error: 'unauthorized' }, 401);
   }
+  // Without a secret anyone can open this address, so it runs at most once every 10 minutes.
+  if (!env.CRON_SECRET && (await hit(env, 'fd:cron:lock', 600)) > 1) return json({ ok: true, skipped: 'ran_recently' });
   const ws = await loadWorkspace(env);
   const sites = ws.clients.flatMap(c => c.sites.map(s => ({ ...s, clientId: c.id })));
   const results = await Promise.all(sites.map(s => checkSite({ id: s.id, url: s.url })));

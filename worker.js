@@ -35,7 +35,14 @@ export default {
     const path = url.pathname.replace(/\/+$/, '') || '/';
     for (const r of REDIRECTS) if (r.re.test(path)) return Response.redirect(new URL(r.to, url), r.code);
     const fn = routes[path];
-    if (fn) return withHeaders(await fn(req), path);
+    if (fn) {
+      // Cloudflare passes through any x-real-ip a visitor sends. Replace it with the address Cloudflare saw,
+      // or rate limits and the password lockout could be dodged by changing one header.
+      const headers = new Headers(req.headers);
+      headers.set('x-real-ip', req.headers.get('cf-connecting-ip') || 'anon');
+      headers.delete('x-forwarded-for');
+      return withHeaders(await fn(new Request(req, { headers })), path);
+    }
     return env.ASSETS.fetch(req);
   },
   async scheduled(event, env, ctx) {

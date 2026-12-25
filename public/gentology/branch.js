@@ -21,7 +21,7 @@ function Pin({ demo, onDone }) {
     setPin(next);
     if (next.length === 4) {
       try { const r = await api('', { action: 'login', pin: next }); onDone(r.role); }
-      catch (e) { setErr(e.code === 'locked' ? 'Too many tries. Wait 15 minutes.' : 'Wrong PIN'); setPin(''); }
+      catch (e) { setErr(e.code === 'locked' ? 'Too many tries. Wait 15 minutes.' : e.code === 'pins_not_set' ? 'Sign-in is off until the branch PINs are set in the hosting settings' : 'Wrong PIN'); setPin(''); }
     }
   };
   useEffect(() => { const f = e => { if (/^\d$/.test(e.key)) press(e.key); if (e.key === 'Backspace') press('del'); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [pin]);

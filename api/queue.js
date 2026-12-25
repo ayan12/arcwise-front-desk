@@ -1,7 +1,8 @@
 // Gentology Queue API: branch tablets, the owner view, customer tickets and the WhatsApp demo simulator.
 import { json } from '../lib/engine.js';
 import { clientIp } from '../lib/auth.js';
-import { hit, storeEnabled } from '../lib/store.js';
+import { hit, storeEnabled, aiAllowed } from '../lib/store.js';
+import gentology from '../clients/gentology.js';
 import { SHOP, branchOf, board, addTicket, act, getTicket, setBarbers, resetDay, reviewUrl, logReview, cardKey, getCard, setStamps, normPhone } from '../lib/queue.js';
 import { draftReview, POINTS } from '../lib/review.js';
 import { handle, notifyAfterChange } from '../lib/bot.js';
@@ -15,6 +16,9 @@ const enc = new TextEncoder();
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const pins = env => ({ staff: env.GQ_STAFF_PIN || DEFAULT_STAFF, owner: env.GQ_OWNER_PIN || DEFAULT_OWNER, demo: !env.GQ_STAFF_PIN || !env.GQ_OWNER_PIN });
+// The demo PINs are public. Once real WhatsApp customers are connected, staff sign-in stays shut until
+// GQ_STAFF_PIN, GQ_OWNER_PIN and a signing secret are set, so nobody can open the customer list with them.
+const locked = env => !!env.WA_TOKEN && (pins(env).demo || !(env.SESSION_SECRET || env.INBOX_PASSWORD));
 const hkey = env => crypto.subtle.importKey('raw', enc.encode(`${env.SESSION_SECRET || ''}|gq|${env.INBOX_PASSWORD || ''}|${pins(env).staff}|${pins(env).owner}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 
 async function makeCookie(env, role) {
@@ -23,6 +27,7 @@ async function makeCookie(env, role) {
   return `${COOKIE}=${body}.${sig}; Path=/; Max-Age=${30 * 86400}; HttpOnly; Secure; SameSite=Strict`;
 }
 async function role(req, env) {
+  if (locked(env)) return null;
   const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)gq_session=([^;]+)/);
   if (!m || !m[1].includes('.')) return null;
   const [body, sig] = m[1].split('.');
@@ -101,7 +106,8 @@ export default async function handler(req) {
       if (!br) return json({ error: 'bad_branch' }, 400);
       if ((await hit(env, `gq:rl:rv:${ip}:${Math.floor(Date.now() / 3600000)}`, 3700)) > 30) return json({ error: 'slow_down' }, 429);
       if (!b.variant) await logReview(env, br.key, Math.max(1, Math.min(5, Math.round(Number(b.stars) || 5))), false);
-      return json(await draftReview(env, { ...b, branch: br.full }));
+      const ai = await aiAllowed(env, gentology, `rv:${ip}`);
+      return json(await draftReview(ai ? env : { ...env, ANTHROPIC_API_KEY: '' }, { ...b, branch: br.full }));
     }
     if (b.action === 'review-posted') {
       const br = branchOf(String(b.branch || ''));
@@ -115,6 +121,7 @@ export default async function handler(req) {
       return json({ ok: true });
     }
     if (b.action === 'login') {
+      if (locked(env)) return json({ error: 'pins_not_set' }, 503);
       const failKey = `gq:fail:${ip}`;
       if ((await hit(env, failKey, 900)) > 12) return json({ error: 'locked' }, 429);
       const p = pins(env), pin = String(b.pin || '');

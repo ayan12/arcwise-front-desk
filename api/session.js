@@ -25,7 +25,7 @@ export default async function handler(req) {
     return json({ error: r.error }, status, r.retryAfter ? { 'retry-after': String(r.retryAfter) } : {});
   }
   try {
-    const country = req.headers.get('x-vercel-ip-country') || '';
+    const country = req.headers.get('x-vercel-ip-country') || req.headers.get('cf-ipcountry') || '';
     await logActivity(env, { type: 'system', text: `Signed in to the workstation${country ? ' from ' + country : ''}` });
   } catch {}
   return json({ ok: true }, 200, { 'set-cookie': await makeSession(env) });
