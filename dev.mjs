@@ -9,10 +9,11 @@ import session from './api/session.js';
 import cron from './api/cron.js';
 import queue from './api/queue.js';
 import whatsapp from './api/whatsapp.js';
+import loyalty from './api/loyalty.js';
 
 const port = Number(process.argv[2] || 4321);
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
-const routes = { '/api/chat': chat, '/api/config': config, '/api/workspace': workspace, '/api/session': session, '/api/cron': cron, '/api/queue': queue, '/api/whatsapp': whatsapp };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.woff2': 'font/woff2' };
+const routes = { '/api/chat': chat, '/api/config': config, '/api/workspace': workspace, '/api/session': session, '/api/cron': cron, '/api/queue': queue, '/api/whatsapp': whatsapp, '/api/loyalty': loyalty };
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
@@ -24,6 +25,7 @@ http.createServer(async (req, res) => {
     res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer())); return;
   }
   let file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+  if (file === 'loyalty') file = 'loyalty/index.html';
   if (!extname(file)) file += '.html';
   if (file.includes('..')) { res.writeHead(400); res.end(); return; }
   try {

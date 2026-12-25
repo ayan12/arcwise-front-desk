@@ -8,8 +8,9 @@ import session from './api/session.js';
 import cron from './api/cron.js';
 import queue from './api/queue.js';
 import whatsapp from './api/whatsapp.js';
+import loyalty from './api/loyalty.js';
 
-const routes = { '/api/chat': chat, '/api/config': config, '/api/workspace': workspace, '/api/session': session, '/api/cron': cron, '/api/queue': queue, '/api/whatsapp': whatsapp };
+const routes = { '/api/chat': chat, '/api/config': config, '/api/workspace': workspace, '/api/session': session, '/api/cron': cron, '/api/queue': queue, '/api/whatsapp': whatsapp, '/api/loyalty': loyalty };
 const rx = src => new RegExp('^' + src.replace(/[.+?^${}|[\]\\]/g, '\\$&').replace(/\\?\(\.\*\)/g, '(.*)') + '$');
 const HEADERS = (vercel.headers || []).map(h => ({ re: rx(h.source), headers: h.headers }));
 const REDIRECTS = (vercel.redirects || []).map(r => ({ re: rx(r.source), to: r.destination, code: r.permanent ? 308 : 307 }));
@@ -35,7 +36,14 @@ export default {
     const path = url.pathname.replace(/\/+$/, '') || '/';
     for (const r of REDIRECTS) if (r.re.test(path)) return Response.redirect(new URL(r.to, url), r.code);
     const fn = routes[path];
-    if (fn) return withHeaders(await fn(req), path);
+    if (fn) {
+      // Cloudflare passes through any x-real-ip a visitor sends. Replace it with the address Cloudflare saw,
+      // or rate limits and the password lockout could be dodged by changing one header.
+      const headers = new Headers(req.headers);
+      headers.set('x-real-ip', req.headers.get('cf-connecting-ip') || 'anon');
+      headers.delete('x-forwarded-for');
+      return withHeaders(await fn(new Request(req, { headers })), path);
+    }
     return env.ASSETS.fetch(req);
   },
   async scheduled(event, env, ctx) {
