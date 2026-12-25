@@ -9,7 +9,7 @@ directory = "./public"
 [[d1_databases]]
 binding = "DB"
 database_name = "kembalo"
-database_id = "00000000-0000-0000-0000-000000000000" # replaced when the database is created
+database_id = "650aba40-ef8b-4d66-abc1-77379ac8a95e"
 
 [triggers]
 crons = ["23 19 * * *"]
